@@ -67,6 +67,10 @@ hermes chat -q "/reasoning-toggle status"
 /reasoning-toggle status
 ```
 
+`on` is idempotent: running it while already ON re-applies all four keys, so a
+key you changed by hand (or with `/reasoning clamp`) goes back to full. `off`
+is idempotent too: it always unsets the keys.
+
 Example status output:
 
 ```

@@ -1,8 +1,8 @@
 name: reasoning-toggle
-version: 1.0.0
+version: 1.0.1
 manifest_version: 2
 api_version: 1
-description: "One slash command, /reasoning-toggle, that forces every reasoning display setting on (show every bit), or restores the settings you had so the built-in /reasoning controls take over again."
+description: "One slash command, /reasoning-toggle, that forces every reasoning display setting on (show every bit), or unsets those keys so Hermes' default reasoning display controls take over again."
 author: "Kevin O'Connor (KevinOBytes)"
 license: MIT
 homepage: https://github.com/KevinOBytes/hermes-reasoning-toggle

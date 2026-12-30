@@ -139,15 +139,15 @@ class ReasoningToggle:
 
     def _turn_on(self, platform: str) -> str:
         keys = managed_keys(platform)
-        if self._is_on():
-            return (
-                "reasoning-toggle: already ON. Run /reasoning-toggle off to fall back "
-                "to the default reasoning display controls."
-            )
+        already = self._is_on()
+        # Always apply the keys: ON is idempotent, so a config somebody edited (or a
+        # /reasoning word that flipped one key) while the toggle says ON goes back to full.
         self._patch(set_keys=on_patch(keys), unset_keys=())
         self._remember(True)
+        lead = ("already ON - every reasoning display key re-applied" if already
+                else "ON - showing every bit of reasoning")
         return (
-            "reasoning-toggle: ON - showing every bit of reasoning "
+            f"reasoning-toggle: {lead} "
             "(show_reasoning true, local show_reasoning true, reasoning_full true, "
             "thinking section expanded). The reasoning effort level is not changed. "
             "/reasoning-toggle off falls back to Hermes defaults."

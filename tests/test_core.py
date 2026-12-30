@@ -142,13 +142,15 @@ class ToggleTests(unittest.TestCase):
         self.assertIn("OFF", out)
         self.assertTrue(all(absent(cfg.doc, core.LOCAL_KEYS).values()))
 
-    def test_on_while_on_is_a_no_op_message(self):
+    def test_on_while_on_reapplies_drifted_keys(self):
         t, cfg, state = make(core.ReasoningToggle, DEFAULT_DOC)
         t.handle("on")
-        before = copy.deepcopy(cfg.doc)
+        # somebody flips a key with /reasoning clamp while the toggle says ON
+        cfg.doc["display"]["reasoning_full"] = False
         out = t.handle("on")
         self.assertIn("already ON", out)
-        self.assertEqual(cfg.doc, before)
+        self.assertIs(cfg.doc["display"]["reasoning_full"], True)
+        self.assertIs(cfg.doc["display"]["platforms"]["cli"]["show_reasoning"], True)
         self.assertEqual(state.get("toggle"), {"on": True})
 
     def test_effort_and_other_keys_untouched(self):
