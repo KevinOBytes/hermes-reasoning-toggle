@@ -12,10 +12,15 @@ ON writes all four so nothing is hidden or clamped ("show every bit").
 OFF removes the same keys from config.yaml, so Hermes' own defaults (the
 default reasoning display controls, with no override) apply again. The
 reasoning effort level is never touched.
+
+`last [N]` prints the full reasoning that Hermes stored for the last N
+assistant messages of this session (state.db `reasoning_content`), bypassing
+the TUI thinking-block render cap (240 lines / 16,000 chars).
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -43,13 +48,33 @@ MISSING = object()
 
 STATE_KEY = "toggle"
 
+LAST_DEFAULT = 1
+LAST_MAX = 20
+
 USAGE = (
-    "Usage: /reasoning-toggle [toggle|on|off|status]\n"
-    "  on      show every bit of reasoning: force all reasoning display keys on\n"
-    "  off     fall back to Hermes defaults: unset those keys, default controls apply\n"
-    "  toggle  flip between on and off (no argument does this)\n"
-    "  status  show the current state and the display key values"
+    "Usage: /reasoning-toggle [toggle|on|off|status|last [N]]\n"
+    "  on        show every bit of reasoning: force all reasoning display keys on\n"
+    "  off       fall back to Hermes defaults: unset those keys, default controls apply\n"
+    "  toggle    flip between on and off (no argument does this)\n"
+    "  status    show the current state and the display key values\n"
+    "  last [N]  print the full stored reasoning of the last N messages (default 1)\n"
+    "            in a pager, past the TUI's 240-line / 16,000-char thinking block cap"
 )
+
+
+def parse_last_count(text: str) -> int | None:
+    """A count for `last`: blank=1, `all`=max, else 1..LAST_MAX; None when invalid."""
+    raw = (text or "").strip().lower()
+    if not raw:
+        return LAST_DEFAULT
+    if raw == "all":
+        return LAST_MAX
+    if not raw.isdigit():
+        return None
+    value = int(raw)
+    if value < 1:
+        return None
+    return min(value, LAST_MAX)
 
 
 def platform_key(platform: str) -> str:
@@ -108,10 +133,11 @@ class ReasoningToggle:
     patch: callable(*, set_keys=None, unset_keys=()) that applies one atomic edit.
     """
 
-    def __init__(self, *, state, read_doc, patch) -> None:
+    def __init__(self, *, state, read_doc, patch, read_reasoning=None) -> None:
         self._state = state
         self._read_doc = read_doc
         self._patch = patch
+        self._read_reasoning = read_reasoning
 
     def _record(self) -> dict[str, Any]:
         record = self._state.get(STATE_KEY)
@@ -123,8 +149,11 @@ class ReasoningToggle:
     def _remember(self, on: bool) -> None:
         self._state.set(STATE_KEY, {"on": bool(on)})
 
-    def handle(self, raw_args: str = "", platform: str = "") -> str:
+    def handle(self, raw_args: str = "", platform: str = "", session_id: str = "") -> str:
         arg = (raw_args or "").strip().lower()
+        first, _, rest = arg.partition(" ")
+        if first in {"last", "dump"}:
+            return self._last(session_id, rest)
         if arg in {"", "toggle"}:
             return self._turn_off(platform) if self._is_on() else self._turn_on(platform)
         if arg in {"on", "full"}:
@@ -136,6 +165,30 @@ class ReasoningToggle:
         if arg in {"help", "-h", "--help", "?"}:
             return USAGE
         return f"reasoning-toggle: unknown argument {arg!r}\n{USAGE}"
+
+    def _last(self, session_id: str, count_arg: str) -> str:
+        count = parse_last_count(count_arg)
+        if count is None:
+            return (
+                f"reasoning-toggle: {count_arg.strip()!r} is not a count. "
+                f"Usage: /reasoning-toggle last [N]  (1-{LAST_MAX} or all)"
+            )
+        if self._read_reasoning is None:
+            return "reasoning-toggle: stored reasoning is not available here."
+        rows = list(self._read_reasoning(session_id or "", count) or [])
+        if not rows:
+            return "reasoning-toggle: no stored reasoning for this session yet."
+        total = len(rows)
+        blocks = []
+        for index, row in enumerate(rows, 1):
+            text = str(row.get("text") or "").rstrip()
+            lines = text.count("\n") + 1
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(row.get("timestamp") or 0)))
+            blocks.append(
+                f"--- reasoning {index}/{total} - message {row.get('id')} - {stamp} - "
+                f"{len(text):,} chars, {lines:,} lines ---\n{text}"
+            )
+        return "\n\n".join(blocks)
 
     def _turn_on(self, platform: str) -> str:
         keys = managed_keys(platform)

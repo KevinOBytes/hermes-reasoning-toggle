@@ -82,6 +82,27 @@ reasoning-toggle: ON
   reasoning effort                      ultra (not changed by this plugin)
 ```
 
+## Showing more than 240 lines (`last`)
+
+The TUI renders one thinking block up to 240 lines / 16,000 characters
+(`LIVE_RENDER_MAX_LINES` / `LIVE_RENDER_MAX_CHARS` in
+`ui-tui/src/config/limits.ts`, compiled into the TUI bundle; no config key
+changes them), and it keeps only the last 60,000 characters of a long reasoning
+turn in memory. Hermes does store the whole reasoning in `state.db`
+(`messages.reasoning_content`), so the command can print it past the cap:
+
+```
+/reasoning-toggle last        # full reasoning of the latest assistant message
+/reasoning-toggle last 3      # last three messages that have reasoning
+/reasoning-toggle last all    # up to 20 messages
+```
+
+The reply is a normal command output, so a long one opens in the TUI pager,
+which has no line cap. The read is read-only over the public persistence
+reader. The only way to make the thinking block itself show more than 240
+lines is a local patch of the TUI constants plus a TUI rebuild (core code, not
+a plugin).
+
 ## Timing and surfaces
 
 - The Ink TUI, Desktop and the classic CLI read the config file. The TUI

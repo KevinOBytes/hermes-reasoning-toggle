@@ -215,6 +215,53 @@ class ToggleTests(unittest.TestCase):
         self.assertNotIn("toggle", state.data)
 
 
+class LastTests(unittest.TestCase):
+    @staticmethod
+    def _toggle(reader):
+        return core.ReasoningToggle(
+            state=FakeState(), read_doc=lambda: {}, patch=lambda **_k: None, read_reasoning=reader
+        )
+
+    def test_last_prints_full_stored_reasoning(self):
+        text = "\n".join(f"line {i:04d} of the thinking block" for i in range(1, 501))
+        calls = []
+
+        def reader(session_id, limit):
+            calls.append((session_id, limit))
+            return [{"id": 42, "timestamp": 1767225600.0, "text": text}]
+
+        out = self._toggle(reader).handle("last", session_id="local-abc")
+        self.assertEqual(calls, [("local-abc", 1)])
+        self.assertIn("line 0001", out)
+        self.assertIn("line 0500", out)  # nothing is clipped at 240 lines
+        self.assertIn("500 lines", out)
+        self.assertIn("message 42", out)
+
+    def test_last_counts_default_clamp_and_all(self):
+        seen = []
+
+        def reader(session_id, limit):
+            seen.append(limit)
+            return []
+
+        toggle = self._toggle(reader)
+        for arg in ("last", "last 5", "last 999", "last all", "dump 2"):
+            toggle.handle(arg, session_id="s")
+        self.assertEqual(seen, [1, 5, 20, 20, 2])
+
+    def test_last_invalid_count_reports_usage(self):
+        out = self._toggle(lambda s, n: []).handle("last nope")
+        self.assertIn("not a count", out)
+
+    def test_last_without_rows(self):
+        out = self._toggle(lambda s, n: []).handle("last", session_id="s")
+        self.assertIn("no stored reasoning", out)
+
+    def test_last_without_reader(self):
+        toggle = core.ReasoningToggle(state=FakeState(), read_doc=lambda: {}, patch=lambda **_k: None)
+        self.assertIn("not available", toggle.handle("last"))
+
+
 class RegisterTests(unittest.TestCase):
     def test_register_registers_the_command(self):
         spec = importlib.util.spec_from_file_location(
@@ -236,7 +283,7 @@ class RegisterTests(unittest.TestCase):
         plugin.register(Ctx())
         self.assertEqual(calls[0][0], "reasoning-toggle")
         self.assertIn("handler", calls[0][1])
-        self.assertEqual(calls[0][1]["args_hint"], "[on|off|status]")
+        self.assertEqual(calls[0][1]["args_hint"], "[on|off|status|last [N]]")
         self.assertTrue(callable(calls[0][1]["handler"]))
 
     def test_handler_swallows_config_errors(self):

@@ -1,5 +1,5 @@
 name: reasoning-toggle
-version: 1.0.1
+version: 1.1.0
 manifest_version: 2
 api_version: 1
 description: "One slash command, /reasoning-toggle, that forces every reasoning display setting on (show every bit), or unsets those keys so Hermes' default reasoning display controls take over again."
